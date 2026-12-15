@@ -16,8 +16,7 @@ enum class TitleBarButtonStyle : std::uint8_t {
     Maximize,
     Unmaximize,
     Close,
-    Settings,
-    StreamAlly
+    StreamAlly,
 };
 
 class TitleBarButton : public DimButton
