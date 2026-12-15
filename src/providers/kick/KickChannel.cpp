@@ -33,6 +33,8 @@
 #include "util/PostToThread.hpp"
 
 #include <QPointer>
+#include <algorithm>
+#include <limits>
 
 using namespace Qt::Literals;
 using namespace std::chrono_literals;
@@ -52,6 +54,14 @@ KickChannel::KickChannel(const QString &name)
     this->sendWaitTimer_.setSingleShot(false);
     QObject::connect(&this->sendWaitTimer_, &QTimer::timeout, [this] {
         this->emitSendWait();
+    });
+
+    this->predictionExpiryTimer_.setSingleShot(true);
+    QObject::connect(&this->predictionExpiryTimer_, &QTimer::timeout, [this] {
+        if (this->dropExpiredPrediction())
+        {
+            this->predictionChanged.invoke();
+        }
     });
 }
 
@@ -537,6 +547,57 @@ void KickChannel::updateRoomModes(const RoomModes &modes)
     }
 }
 
+const KickPrediction *KickChannel::currentPrediction() const
+{
+    if (!this->prediction_)
+    {
+        return nullptr;
+    }
+    return &*this->prediction_;
+}
+
+void KickChannel::updatePrediction(KickPrediction prediction)
+{
+    // Kick re-sends the full snapshot on every vote without always bumping
+    // `updated_at`, so the whole thing has to be compared to tell a repeat
+    // apart from a new vote.
+    if (this->prediction_ == prediction)
+    {
+        return;
+    }
+
+    this->prediction_ = std::move(prediction);
+    this->dropExpiredPrediction();
+    this->predictionChanged.invoke();
+}
+
+bool KickChannel::dropExpiredPrediction()
+{
+    this->predictionExpiryTimer_.stop();
+    if (!this->prediction_)
+    {
+        return false;
+    }
+
+    auto expiresAt = this->prediction_->expiresAt();
+    if (!expiresAt.isValid())
+    {
+        return false;
+    }
+
+    auto remaining = QDateTime::currentDateTimeUtc().msecsTo(expiresAt);
+    if (remaining <= 0)
+    {
+        this->prediction_.reset();
+        return true;
+    }
+
+    // QTimer takes an int, a longer wait checks again when it fires.
+    this->predictionExpiryTimer_.start(static_cast<int>(
+        std::min<qint64>(remaining, std::numeric_limits<int>::max())));
+    return false;
+}
+
 void KickChannel::setSendWait(std::chrono::seconds waitTime)
 {
     if (waitTime <= 0s)
@@ -945,8 +1006,8 @@ bool KickChannel::tryReplaceLastSeventvAddOrRemove(MessageFlag op,
 {
     auto now = QDateTime::currentDateTime();
     auto last = this->lastSeventvMessage_.lock();
-    if (!last || !last->flags.has(op) ||
-        last->serverReceivedTime < now.addSecs(-5) || last->loginName != actor)
+    if (!last || !last->flags.has(op) || last->timestamp < now.addSecs(-5) ||
+        last->loginName != actor)
     {
         return false;
     }

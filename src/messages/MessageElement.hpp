@@ -120,8 +120,8 @@ enum class MessageElementFlag : int64_t {
     BadgeFfz = (1LL << 19),
 
     Badges = BadgeGlobalAuthority | BadgePredictions | BadgeChannelAuthority |
-             BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
-             BadgeFfz | BadgeSharedChannel | BadgeBttv,
+        BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
+        BadgeFfz | BadgeSharedChannel | BadgeBttv,
 
     ChannelName = (1LL << 20),
 
@@ -179,7 +179,7 @@ enum class MessageElementFlag : int64_t {
     PlatformBadgeIfUnselected = (1LL << 52),
 
     Default = Timestamp | Badges | Username | BitsStatic | EmoteImage |
-              BitsAmount | Text | AlwaysShow,
+        BitsAmount | Text | AlwaysShow,
 };
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 
@@ -304,8 +304,7 @@ private:
 class TextElement : public MessageElement
 {
 protected:
-    struct CloneTag {
-    };
+    struct CloneTag {};
 
 public:
     static constexpr std::string_view TYPE = "text";
@@ -352,8 +351,7 @@ protected:
 // contains a text that will be truncated to one line
 class SingleLineTextElement : public MessageElement
 {
-    struct CloneConstructorTag {
-    };
+    struct CloneConstructorTag {};
 
 public:
     static constexpr std::string_view TYPE = "single-line-text";
@@ -552,6 +550,8 @@ public:
                         const MessageLayoutContext &ctx) override;
     EmotePtr getEmote() const;
 
+    EmoteElement *setGigantified(bool gigantified);
+
     QJsonObject toJson() const override;
     std::string_view type() const override;
     std::unique_ptr<MessageElement> clone() const override;
@@ -566,6 +566,7 @@ private:
     std::unique_ptr<TextElement> textElement_;
     MessageColor textColor_;
     bool usingFallbackColor_ = false;
+    bool gigantified_ = false;
 
     EmotePtr emote_;
 };
@@ -695,8 +696,7 @@ protected:
 class TimestampElement : public MessageElement
 {
 protected:
-    struct CloneConstructorTag {
-    };
+    struct CloneConstructorTag {};
 
 public:
     static constexpr std::string_view TYPE = "timestamp";
@@ -785,6 +785,17 @@ public:
 private:
     ImageSet images_;
     QString copyText_;
+};
+
+class TwitchGifElement : public ScalingImageElement
+{
+public:
+    TwitchGifElement(ImageSet images, QString copyText);
+
+    void addToContainer(MessageLayoutContainer &container,
+                        const MessageLayoutContext &ctx) override;
+
+    std::unique_ptr<MessageElement> clone() const override;
 };
 
 class ReplyCurveElement : public MessageElement
