@@ -656,7 +656,7 @@ void ChannelView::queueUpdate()
     this->update();
 }
 
-void ChannelView::queueUpdate(const QRect &area)
+void ChannelView::queueUpdate(const QRegion &area)
 {
     this->update(area);
 }
@@ -1738,7 +1738,7 @@ void ChannelView::paintEvent(QPaintEvent *event)
     painter.fillRect(this->rect(), this->messageColors_.channelBackground);
 
     // draw messages
-    this->drawMessages(painter, event->rect());
+    this->drawMessages(painter, event->region());
 
     // draw paused sign
     if (this->paused())
@@ -1779,7 +1779,7 @@ void ChannelView::paintEvent(QPaintEvent *event)
 
 // if overlays is false then it draws the message, if true then it draws things
 // such as the grey overlay when a message is disabled
-void ChannelView::drawMessages(QPainter &painter, const QRect &area)
+void ChannelView::drawMessages(QPainter &painter, const QRegion &area)
 {
     auto &messagesSnapshot = this->getMessagesSnapshot();
 
@@ -1813,11 +1813,8 @@ void ChannelView::drawMessages(QPainter &painter, const QRect &area)
     };
     bool showLastMessageIndicator = getSettings()->showLastMessageIndicator;
 
-    // using QRect here, because we can only request updates with a rect
-    QRect animationArea;
-    auto areaContainsY = [&area](auto y) {
-        return y >= area.y() && y < area.y() + area.height();
-    };
+    QRegion animationArea;
+    bool paintedAllRows = true;
 
     for (; ctx.messageIndex < messagesSnapshot.size(); ++ctx.messageIndex)
     {
@@ -1832,28 +1829,13 @@ void ChannelView::drawMessages(QPainter &painter, const QRect &area)
             ctx.isLastReadMessage = false;
         }
 
-        if (areaContainsY(ctx.y) ||
-            areaContainsY(ctx.y + layout->getHeight()) ||
-            (ctx.y < area.y() && layout->getHeight() > area.height()))
+        const QRect row{0, ctx.y, ctx.canvasWidth, layout->getHeight()};
+        if (area.intersects(row))
         {
             auto paintResult = layout->paint(ctx);
             if (paintResult.hasAnimatedElements)
             {
-                if (animationArea.isNull())
-                {
-                    animationArea = QRect{
-                        0,
-                        ctx.y,
-                        layout->getWidth(),
-                        layout->getHeight(),
-                    };
-                }
-                else
-                {
-                    animationArea.setBottom((ctx.y + layout->getHeight()));
-                    animationArea.setWidth(
-                        std::max(layout->getWidth(), animationArea.width()));
-                }
+                animationArea += row;
             }
 
             if (this->highlightedMessage_ == layout)
@@ -1873,6 +1855,10 @@ void ChannelView::drawMessages(QPainter &painter, const QRect &area)
                 }
             }
         }
+        else if (row.intersects(this->rect()))
+        {
+            paintedAllRows = false;
+        }
 
         ctx.y += layout->getHeight();
 
@@ -1886,7 +1872,7 @@ void ChannelView::drawMessages(QPainter &painter, const QRect &area)
     // Only update on a full repaint as some messages with animated elements
     // might get left out in partial repaints.
     // This happens for example when hovering over the go-to-bottom button.
-    if (this->height() <= area.height())
+    if (paintedAllRows)
     {
         this->animationArea_ = animationArea;
     }
@@ -1895,8 +1881,10 @@ void ChannelView::drawMessages(QPainter &painter, const QRect &area)
     {
         // shows the updated area on partial repaints
         painter.setPen(Qt::red);
-        painter.drawRect(area.x(), area.y(), area.width() - 1,
-                         area.height() - 1);
+        for (const auto &rect : area)
+        {
+            painter.drawRect(rect.adjusted(0, 0, -1, -1));
+        }
     }
 #endif
 
