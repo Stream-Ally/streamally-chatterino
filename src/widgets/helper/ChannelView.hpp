@@ -18,6 +18,7 @@
 #include <QMenu>
 #include <QPaintEvent>
 #include <QPointer>
+#include <QRegion>
 #include <QScroller>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -104,7 +105,7 @@ public:
                          size_t messagesLimit = 1000);
 
     void queueUpdate();
-    void queueUpdate(const QRect &area);
+    void queueUpdate(const QRegion &area);
     Scrollbar &getScrollBar();
 
     QString getSelectedText();
@@ -321,7 +322,7 @@ private:
     void updateScrollbar(const std::vector<MessageLayoutPtr> &messages,
                          bool causedByScrollbar, bool disableAnimation);
 
-    void drawMessages(QPainter &painter, const QRect &area);
+    void drawMessages(QPainter &painter, const QRegion &area);
     void setSelection(const SelectionItem &start, const SelectionItem &end);
     void setSelection(const Selection &newSelection);
     void selectWholeMessage(MessageLayout *layout, int &messageIndex);
@@ -371,8 +372,8 @@ private:
     bool lastMessageHasAlternateBackgroundReverse_ = true;
 
     /// Tracks the area of animated elements in the last full repaint.
-    /// If this is empty (QRect::isEmpty()), no animated element is shown.
-    QRect animationArea_;
+    /// If this is empty (QRegion::isEmpty()), no animated element is shown.
+    QRegion animationArea_;
 
     bool pausable_ = false;
     QTimer pauseTimer_;
